@@ -50,6 +50,8 @@ type ClientOptions struct {
 
 	ResourceManagerEndpoint string
 
+	RateLimiter *AzureRateLimiter
+
 	// Legacy authorizers for go-autorest
 	BatchManagementAuthorizer autorest.Authorizer
 	KeyVaultAuthorizer        autorest.Authorizer
@@ -74,6 +76,11 @@ func (o ClientOptions) Configure(c client.BaseClient, authorizer auth.Authorizer
 		c.AppendRequestMiddleware(correlationRequestIDMiddleware(id))
 	}
 
+	if o.RateLimiter != nil {
+		c.AppendRequestMiddleware(o.RateLimiter.RequestMiddleware())
+		c.AppendResponseMiddleware(o.RateLimiter.ResponseMiddleware())
+	}
+
 	c.AppendRequestMiddleware(requestLoggerMiddleware("AzureRM"))
 	c.AppendResponseMiddleware(responseLoggerMiddleware("AzureRM"))
 }
@@ -84,6 +91,9 @@ func (o ClientOptions) ConfigureClient(c *autorest.Client, authorizer autorest.A
 
 	c.Authorizer = authorizer
 	c.Sender = sender.BuildSender("AzureRM")
+	if o.RateLimiter != nil {
+		c.Sender = autorest.DecorateSender(c.Sender, o.RateLimiter.AutorestSendDecorator())
+	}
 	c.SkipResourceProviderRegistration = o.SkipProviderReg
 	if !o.DisableCorrelationRequestID {
 		id := o.CustomCorrelationRequestID
